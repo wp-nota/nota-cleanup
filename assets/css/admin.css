@@ -1,0 +1,107 @@
+/* ── Scope to .ncup-wrap only — prevent WP admin conflicts ───────────────── */
+.ncup-wrap {
+	max-width: 1140px;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+.ncup-wrap a { color: #2271b1; }
+.ncup-wrap a:hover { color: #135e96; }
+
+/* ── Page header ───────────────────────────────────────────────────────── */
+.ncup-page-header {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 20px;
+	padding-bottom: 16px;
+	border-bottom: 2px solid #e2e8f0;
+}
+.ncup-logo-icon {
+	width: 42px;
+	height: 42px;
+	background: linear-gradient(135deg, #2271b1, #135e96);
+	border-radius: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #fff;
+	font-size: 1.3rem;
+	flex-shrink: 0;
+}
+.ncup-logo-icon .dashicons { line-height: 1.2; }
+.ncup-page-header h1 {
+	font-size: 1.5rem !important;
+	font-weight: 700;
+	margin: 0 !important;
+	padding: 0 !important;
+	color: #1e293b;
+	line-height: 1.2;
+}
+.ncup-subtitle {
+	display: block;
+	font-size: 0.85rem;
+	color: #64748b;
+	font-weight: 400;
+	margin-top: 2px;
+}
+
+/* ── Tabs (native WP nav-tab-wrapper; only dashicon alignment is custom) ── */
+.ncup-tab-wrapper .dashicons {
+	font-size: 16px;
+	line-height: 1.4;
+	vertical-align: middle;
+	margin-right: 4px;
+}
+
+/* ── Tab panels ────────────────────────────────────────────────────────── */
+.ncup-tab-panel { display: none; }
+.ncup-tab-panel.active { display: block; }
+
+/* ── Cards ─────────────────────────────────────────────────────────────── */
+.ncup-card {
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	box-shadow: 0 1px 3px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.06);
+	transition: box-shadow .2s ease;
+	padding: 20px;
+	margin-top: 20px;
+}
+.ncup-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+.ncup-card h2 { font-size: 1.05rem; font-weight: 700; color: #1e293b; margin: 0 0 12px; }
+
+/* ── Summary strip ─────────────────────────────────────────────────────── */
+.ncup-summary { display: flex; align-items: center; gap: 24px; }
+.ncup-summary-item strong { font-size: 18px; margin-right: 4px; color: #1e293b; }
+
+/* ── Scan table ────────────────────────────────────────────────────────── */
+.ncup-col-check { width: 32px; }
+.ncup-cat-icon { margin-right: 6px; color: #64748b; }
+
+/* ── Badges (risk levels) ──────────────────────────────────────────────── */
+.ncup-badge-low    { background: #d5f5e3; color: #1e8449; }
+.ncup-badge-medium { background: #fdf2d0; color: #9a7d0a; }
+.ncup-badge-high   { background: #fadbd8; color: #b03a2e; }
+
+/* ── Progress (Bootstrap .progress/.progress-bar; segments get inline
+   background-color per category from admin.js) ───────────────────────── */
+.ncup-wrap .progress {
+	height: 10px;
+	border-radius: 6px;
+	background: #e2e8f0;
+	overflow: hidden;
+	max-width: 640px;
+}
+.ncup-wrap .progress-bar { transition: width .3s ease; }
+
+/* ── Modal ─────────────────────────────────────────────────────────────── */
+.ncup-modal-overlay {
+	position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100000;
+	display: flex; align-items: center; justify-content: center;
+}
+.ncup-modal-box { background: #fff; padding: 24px 28px; max-width: 480px; border-radius: 12px; }
+.ncup-modal-irreversible { font-weight: 600; }
+.ncup-modal-highrisk { color: #b03a2e; font-weight: 600; }
+.ncup-modal-actions { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+
+/* ── Misc form controls ────────────────────────────────────────────────── */
+#ncup-keep-revisions, #ncup-settings-keep { width: 64px; }
