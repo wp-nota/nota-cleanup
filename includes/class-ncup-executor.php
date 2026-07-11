@@ -31,17 +31,24 @@ class NCUP_Executor {
 		update_option( self::STATE_OPTION, $state, false );
 	}
 
-	public static function step_init( $category_ids, $run_type = 'manual' ) {
+	public static function step_init( $category_ids, $run_type = 'manual', $selected_ids = array() ) {
 		if ( self::get_state() ) {
 			return new WP_Error( 'ncup_busy', __( 'A cleanup is already running.', 'nota-cleanup' ) );
 		}
-		$keep   = (int) NCUP_Settings::get( 'keep_revisions' );
-		$args   = array( 'keep_revisions' => $keep );
-		$queue  = array();
-		$totals = array();
+		$keep        = (int) NCUP_Settings::get( 'keep_revisions' );
+		$wc_log_days = (int) NCUP_Settings::get( 'wc_log_days' );
+		$queue       = array();
+		$totals      = array();
 		foreach ( (array) $category_ids as $id ) {
 			if ( ! NCUP_Categories::is_valid( $id ) ) {
 				continue;
+			}
+			$args = array(
+				'keep_revisions' => $keep,
+				'wc_log_days'    => $wc_log_days,
+			);
+			if ( isset( $selected_ids[ $id ] ) ) {
+				$args['only_ids'] = $selected_ids[ $id ];
 			}
 			$count = NCUP_Categories::count( $id, $args );
 			if ( $count > 0 ) {
@@ -60,6 +67,8 @@ class NCUP_Executor {
 			'heartbeat'      => time(),
 			'started_at'     => time(),
 			'keep_revisions' => $keep,
+			'wc_log_days'    => $wc_log_days,
+			'only_ids'       => $selected_ids,
 		);
 		delete_option( self::CANCEL_FLAG );
 		add_option( self::STATE_OPTION, $state, '', 'no' );
@@ -90,12 +99,19 @@ class NCUP_Executor {
 		if ( $limit <= 0 ) {
 			$limit = 30;
 		}
-		$budget = max( 5, min( 20, $limit * 0.5 ) );
-		$start  = microtime( true );
-		$args   = array( 'keep_revisions' => isset( $state['keep_revisions'] ) ? (int) $state['keep_revisions'] : 0 );
+		$budget   = max( 5, min( 20, $limit * 0.5 ) );
+		$start    = microtime( true );
+		$only_ids = isset( $state['only_ids'] ) ? $state['only_ids'] : array();
 
 		while ( ! empty( $state['queue'] ) && ( microtime( true ) - $start ) < $budget ) {
 			$current = $state['queue'][0];
+			$args    = array(
+				'keep_revisions' => isset( $state['keep_revisions'] ) ? (int) $state['keep_revisions'] : 0,
+				'wc_log_days'    => isset( $state['wc_log_days'] ) ? (int) $state['wc_log_days'] : 30,
+			);
+			if ( isset( $only_ids[ $current ] ) ) {
+				$args['only_ids'] = $only_ids[ $current ];
+			}
 			$deleted = NCUP_Categories::delete_batch( $current, self::BATCH_SIZE, $args );
 			if ( $deleted > 0 ) {
 				$state['deleted'][ $current ] += $deleted;

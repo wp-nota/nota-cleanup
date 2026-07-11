@@ -4,7 +4,7 @@ Tags: database, cleanup, optimize, revisions, transients
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,7 +31,17 @@ job can always be resumed with one click, and every run is logged.
 * Post revisions — with a "keep the most recent N" option
 * Auto-drafts older than 7 days
 * Old Action Scheduler entries (WooCommerce and other background tasks)
+* Expired WooCommerce sessions
+* Old WooCommerce logs (configurable retention window)
 * Trashed posts and pages (high risk — never selected by default)
+
+= Row-by-row review for the riskier categories =
+
+Trashed posts/pages and orphaned user meta can be expanded to show the exact
+rows found — titles, dates, and the offending meta — so you can hand-pick
+which ones to delete instead of only ever cleaning the whole category at
+once. Paginated for large sites, with a one-click "select all" for when you
+really do want everything.
 
 = Autoloaded options report (unique) =
 
@@ -40,6 +50,25 @@ and the total autoload size — the data loaded into memory on EVERY page
 view, the sneakiest performance killer on shared hosting. Report-only by
 design: deleting an option can break the plugin that owns it, so we tell you
 what to ask your developer instead of handing you a footgun.
+
+= Unused options report — with optional cleanup =
+
+A scanner that goes further than the autoload report: it searches the literal
+source of every active and inactive plugin and theme for each non-core
+option name, then splits what it finds into two tiers. "No reference found
+in any installed code" is the strongest signal — flagged options are shown
+with a truncated, color-coded preview of their stored value so you can
+recognize them at a glance, and only this tier can be selected and deleted
+directly, behind a confirmation step that recommends a backup first (with a
+one-click link to our free Nota Backup & Restore plugin). "Found only in an
+inactive plugin" stays report-only, since reactivating that plugin would put
+the option back to use.
+
+This is a heuristic, not proof: a plugin that builds an option name
+dynamically (prefix + variable at runtime) can never appear as a literal
+string match, so it can be missed even though the option is genuinely still
+in use. The scan warns about this limitation before you delete anything, and
+deletion is scoped only to the strongest-signal tier for that reason.
 
 = Table health =
 
@@ -141,6 +170,21 @@ categories (like transients or revisions) reported by both.
 5. Settings: weekly automatic low-risk cleanup and revision retention.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: row-by-row review for Trashed posts/pages and Orphaned user meta —
+  expand a category to see the actual rows found and delete a hand-picked
+  subset instead of the whole category. Paginated, with a "select all"
+  shortcut for large sets.
+* New: WooCommerce cleanup — expired sessions and old logs, with a
+  configurable log retention window.
+* New: Unused options report — scans installed plugin/theme code for
+  references to each non-core wp_options row, split into a "no reference
+  found" tier and a weaker "found only in an inactive plugin" tier, each
+  with a color-coded value preview.
+* New: optional one-click delete for the strongest-signal ("no reference
+  found") tier of the unused options report, behind a backup-nudged
+  confirmation modal — the weaker tier stays report-only.
 
 = 1.0.0 =
 * Initial release: risk-tiered scanner, timeout-free chained cleanup engine,

@@ -54,6 +54,7 @@ class NCUP_Categories {
 				'note'       => null,
 				'available'  => true,
 				'icon'       => 'dashicons-editor-unlink',
+				'row_level'  => true,
 			),
 			'spam_trash_comments' => array(
 				'label'      => __( 'Spam and trashed comments', 'nota-cleanup' ),
@@ -103,6 +104,22 @@ class NCUP_Categories {
 				'available'  => self::action_scheduler_exists(),
 				'icon'       => 'dashicons-clock',
 			),
+			'wc_expired_sessions' => array(
+				'label'      => __( 'Expired WooCommerce sessions', 'nota-cleanup' ),
+				'risk'       => 'low',
+				'default_on' => true,
+				'note'       => null,
+				'available'  => self::woocommerce_active() && self::wc_sessions_table_exists(),
+				'icon'       => 'dashicons-cart',
+			),
+			'wc_old_logs' => array(
+				'label'      => __( 'Old WooCommerce logs', 'nota-cleanup' ),
+				'risk'       => 'medium',
+				'default_on' => true,
+				'note'       => __( 'Keeps logs newer than the configured number of days below.', 'nota-cleanup' ),
+				'available'  => self::woocommerce_active() && self::wc_log_table_exists(),
+				'icon'       => 'dashicons-media-text',
+			),
 			'trashed_posts' => array(
 				'label'      => __( 'Trashed posts and pages', 'nota-cleanup' ),
 				'risk'       => 'high',
@@ -110,6 +127,7 @@ class NCUP_Categories {
 				'note'       => __( 'Permanently deletes everything in the trash — this cannot be undone.', 'nota-cleanup' ),
 				'available'  => true,
 				'icon'       => 'dashicons-trash',
+				'row_level'  => true,
 			),
 		);
 	}
@@ -138,6 +156,17 @@ class NCUP_Categories {
 	public static function delete_batch( $id, $limit = 500, $args = array() ) {
 		$method = 'batch_' . $id;
 		return method_exists( __CLASS__, $method ) ? (int) self::$method( (int) $limit, $args ) : 0;
+	}
+
+	public static function list_rows( $id, $page, $per_page = 20 ) {
+		$defs = self::definitions();
+		if ( ! self::is_valid( $id ) || empty( $defs[ $id ]['row_level'] ) ) {
+			return new WP_Error( 'ncup_not_row_level', __( 'This category does not support row-level listing.', 'nota-cleanup' ) );
+		}
+		$page     = max( 1, (int) $page );
+		$per_page = min( 20, max( 1, (int) $per_page ) );
+		$method   = 'rows_' . $id;
+		return self::$method( $page, $per_page );
 	}
 
 	/** Builds a `%d,%d,...` placeholder string matching the count of $ids. */
@@ -329,24 +358,86 @@ class NCUP_Categories {
 	// orphan_usermeta
 	// ---------------------------------------------------------------
 
-	protected static function count_orphan_usermeta() {
+	protected static function count_orphan_usermeta( $args = array() ) {
 		global $wpdb;
-		return (int) $wpdb->get_var(
+		$only_ids = isset( $args['only_ids'] ) && is_array( $args['only_ids'] ) ? array_map( 'intval', $args['only_ids'] ) : null;
+		if ( null === $only_ids ) {
+			return (int) $wpdb->get_var(
+				"SELECT COUNT(*) FROM {$wpdb->usermeta} um
+				 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
+				 WHERE u.ID IS NULL"
+			);
+		}
+		if ( ! $only_ids ) {
+			return 0;
+		}
+		$placeholders = self::id_placeholders( $only_ids );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders is a %d,%d,... string; actual values pass through $wpdb->prepare() via $only_ids. Block-disabled: interpolation lands on an interior line of this multi-line query string.
+		return (int) $wpdb->get_var( $wpdb->prepare(
 			"SELECT COUNT(*) FROM {$wpdb->usermeta} um
 			 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
-			 WHERE u.ID IS NULL"
-		);
+			 WHERE u.ID IS NULL AND um.umeta_id IN ($placeholders)",
+			$only_ids
+		) );
+		// phpcs:enable
 	}
 
 	protected static function batch_orphan_usermeta( $limit, $args = array() ) {
 		global $wpdb;
-		$ids = $wpdb->get_col( $wpdb->prepare(
-			"SELECT um.umeta_id FROM {$wpdb->usermeta} um
-			 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
-			 WHERE u.ID IS NULL LIMIT %d",
-			$limit
-		) );
+		$only_ids = isset( $args['only_ids'] ) && is_array( $args['only_ids'] ) ? array_map( 'intval', $args['only_ids'] ) : null;
+		if ( null !== $only_ids && ! $only_ids ) {
+			return 0;
+		}
+		if ( null === $only_ids ) {
+			$ids = $wpdb->get_col( $wpdb->prepare(
+				"SELECT um.umeta_id FROM {$wpdb->usermeta} um
+				 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
+				 WHERE u.ID IS NULL LIMIT %d",
+				$limit
+			) );
+		} else {
+			$id_placeholders = self::id_placeholders( $only_ids );
+			$prepare_args    = array_merge( $only_ids, array( $limit ) );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $id_placeholders is a %d,%d,... string; actual values pass through $wpdb->prepare() via $prepare_args. Block-disabled: interpolation lands on an interior line of this multi-line query string.
+			$ids = $wpdb->get_col( $wpdb->prepare(
+				"SELECT um.umeta_id FROM {$wpdb->usermeta} um
+				 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
+				 WHERE u.ID IS NULL AND um.umeta_id IN ($id_placeholders) LIMIT %d",
+				$prepare_args
+			) );
+			// phpcs:enable
+		}
 		return self::delete_where_in( $wpdb->usermeta, 'umeta_id', $ids );
+	}
+
+	protected static function rows_orphan_usermeta( $page, $per_page ) {
+		global $wpdb;
+		$offset  = ( $page - 1 ) * $per_page;
+		$results = $wpdb->get_results( $wpdb->prepare(
+			"SELECT um.umeta_id, um.user_id, um.meta_key, um.meta_value
+			 FROM {$wpdb->usermeta} um
+			 LEFT JOIN {$wpdb->users} u ON u.ID = um.user_id
+			 WHERE u.ID IS NULL
+			 ORDER BY um.umeta_id DESC
+			 LIMIT %d OFFSET %d",
+			$per_page,
+			$offset
+		), ARRAY_A );
+		$rows = array();
+		foreach ( (array) $results as $row ) {
+			$rows[] = array(
+				'id'            => (int) $row['umeta_id'],
+				'user_id'       => (int) $row['user_id'],
+				'meta_key'      => $row['meta_key'],
+				'value_preview' => mb_substr( (string) $row['meta_value'], 0, 60 ),
+			);
+		}
+		return array(
+			'rows'     => $rows,
+			'total'    => self::count_orphan_usermeta(),
+			'page'     => $page,
+			'per_page' => $per_page,
+		);
 	}
 
 	// ---------------------------------------------------------------
@@ -510,31 +601,86 @@ class NCUP_Categories {
 	// comments, comment meta, and term relationships
 	// ---------------------------------------------------------------
 
-	protected static function count_trashed_posts() {
+	protected static function count_trashed_posts( $args = array() ) {
 		global $wpdb;
-		return (int) $wpdb->get_var(
-			"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'trash'"
-		);
+		$only_ids = isset( $args['only_ids'] ) && is_array( $args['only_ids'] ) ? array_map( 'intval', $args['only_ids'] ) : null;
+		if ( null === $only_ids ) {
+			return (int) $wpdb->get_var(
+				"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'trash'"
+			);
+		}
+		if ( ! $only_ids ) {
+			return 0;
+		}
+		$placeholders = self::id_placeholders( $only_ids );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders is a %d,%d,... string; actual values pass through $wpdb->prepare() via $only_ids.
+		return (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'trash' AND ID IN ($placeholders)",
+			$only_ids
+		) );
 	}
 
 	protected static function batch_trashed_posts( $limit, $args = array() ) {
 		global $wpdb;
-		$ids = $wpdb->get_col( $wpdb->prepare(
-			"SELECT ID FROM {$wpdb->posts} WHERE post_status = 'trash' LIMIT %d",
-			$limit
-		) );
+		$only_ids = isset( $args['only_ids'] ) && is_array( $args['only_ids'] ) ? array_map( 'intval', $args['only_ids'] ) : null;
+		if ( null !== $only_ids && ! $only_ids ) {
+			return 0;
+		}
+		if ( null === $only_ids ) {
+			$ids = $wpdb->get_col( $wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_status = 'trash' LIMIT %d",
+				$limit
+			) );
+		} else {
+			$id_placeholders = self::id_placeholders( $only_ids );
+			$prepare_args    = array_merge( $only_ids, array( $limit ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $id_placeholders is a %d,%d,... string; actual values pass through $wpdb->prepare() via $prepare_args.
+			$ids = $wpdb->get_col( $wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_status = 'trash' AND ID IN ($id_placeholders) LIMIT %d",
+				$prepare_args
+			) );
+		}
 		if ( ! $ids ) {
 			return 0;
 		}
-		$placeholders = self::id_placeholders( $ids );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $placeholders is a dynamically built %d,%d,... string; the actual id values are passed through $wpdb->prepare() via $ids below.
+		$comment_placeholders = self::id_placeholders( $ids );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $comment_placeholders is a dynamically built %d,%d,... string; the actual id values are passed through $wpdb->prepare() via $ids below.
 		$comment_ids = $wpdb->get_col( $wpdb->prepare(
-			"SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID IN ($placeholders)",
+			"SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID IN ($comment_placeholders)",
 			$ids
 		) );
 		// phpcs:enable
 		self::delete_comments_by_ids( $comment_ids );
 		return self::delete_posts_by_ids( $ids );
+	}
+
+	protected static function rows_trashed_posts( $page, $per_page ) {
+		global $wpdb;
+		$offset  = ( $page - 1 ) * $per_page;
+		$results = $wpdb->get_results( $wpdb->prepare(
+			"SELECT p.ID, p.post_title, pm.meta_value AS trashed_time
+			 FROM {$wpdb->posts} p
+			 LEFT JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID AND pm.meta_key = '_wp_trash_meta_time'
+			 WHERE p.post_status = 'trash'
+			 ORDER BY p.ID DESC
+			 LIMIT %d OFFSET %d",
+			$per_page,
+			$offset
+		), ARRAY_A );
+		$rows = array();
+		foreach ( (array) $results as $row ) {
+			$rows[] = array(
+				'id'            => (int) $row['ID'],
+				'title'         => $row['post_title'],
+				'trashed_human' => $row['trashed_time'] ? human_time_diff( (int) $row['trashed_time'] ) : '',
+			);
+		}
+		return array(
+			'rows'     => $rows,
+			'total'    => self::count_trashed_posts(),
+			'page'     => $page,
+			'per_page' => $per_page,
+		);
 	}
 
 	// ---------------------------------------------------------------
@@ -544,6 +690,20 @@ class NCUP_Categories {
 	protected static function action_scheduler_exists() {
 		global $wpdb;
 		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->prefix . 'actionscheduler_actions' ) );
+	}
+
+	protected static function woocommerce_active() {
+		return class_exists( 'WooCommerce' );
+	}
+
+	protected static function wc_sessions_table_exists() {
+		global $wpdb;
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->prefix . 'woocommerce_sessions' ) );
+	}
+
+	protected static function wc_log_table_exists() {
+		global $wpdb;
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->prefix . 'woocommerce_log' ) );
 	}
 
 	protected static function count_action_scheduler() {
@@ -577,5 +737,59 @@ class NCUP_Categories {
 		self::delete_where_in( $logs, 'action_id', $ids );
 		self::delete_where_in( $table, 'action_id', $ids );
 		return count( $ids );
+	}
+
+	// ---------------------------------------------------------------
+	// wc_expired_sessions
+	// ---------------------------------------------------------------
+
+	protected static function count_wc_expired_sessions() {
+		global $wpdb;
+		$table = $wpdb->prefix . 'woocommerce_sessions';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is $wpdb->prefix + a literal string, never user input; table names cannot use $wpdb->prepare() placeholders.
+		return (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(*) FROM $table WHERE session_expiry < %d",
+			time()
+		) );
+	}
+
+	protected static function batch_wc_expired_sessions( $limit, $args = array() ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'woocommerce_sessions';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is $wpdb->prefix + a literal string, never user input.
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT session_id FROM $table WHERE session_expiry < %d LIMIT %d",
+			time(),
+			$limit
+		) );
+		return self::delete_where_in( $table, 'session_id', $ids );
+	}
+
+	// ---------------------------------------------------------------
+	// wc_old_logs
+	// ---------------------------------------------------------------
+
+	protected static function count_wc_old_logs( $args = array() ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'woocommerce_log';
+		$days  = isset( $args['wc_log_days'] ) ? max( 1, (int) $args['wc_log_days'] ) : 30;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is $wpdb->prefix + a literal string, never user input.
+		return (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(*) FROM $table WHERE timestamp < DATE_SUB(NOW(), INTERVAL %d DAY)",
+			$days
+		) );
+	}
+
+	protected static function batch_wc_old_logs( $limit, $args = array() ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'woocommerce_log';
+		$days  = isset( $args['wc_log_days'] ) ? max( 1, (int) $args['wc_log_days'] ) : 30;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is $wpdb->prefix + a literal string, never user input.
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT log_id FROM $table WHERE timestamp < DATE_SUB(NOW(), INTERVAL %d DAY) LIMIT %d",
+			$days,
+			$limit
+		) );
+		return self::delete_where_in( $table, 'log_id', $ids );
 	}
 }

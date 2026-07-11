@@ -29,6 +29,8 @@ $ncup_tables = NCUP_Tables::list_tables();
 			<span class="dashicons dashicons-trash"></span> <?php esc_html_e( 'Clean', 'nota-cleanup' ); ?></a>
 		<a href="#" class="nav-tab" data-tab="autoload">
 			<span class="dashicons dashicons-chart-bar"></span> <?php esc_html_e( 'Autoload Report', 'nota-cleanup' ); ?></a>
+		<a href="#" class="nav-tab" data-tab="unused-options">
+			<span class="dashicons dashicons-editor-help"></span> <?php esc_html_e( 'Unused Options', 'nota-cleanup' ); ?></a>
 		<a href="#" class="nav-tab" data-tab="tables">
 			<span class="dashicons dashicons-editor-table"></span> <?php esc_html_e( 'Tables', 'nota-cleanup' ); ?></a>
 		<a href="#" class="nav-tab" data-tab="history">
@@ -82,6 +84,11 @@ $ncup_tables = NCUP_Tables::list_tables();
 							data-risk="<?php echo esc_attr( $ncup_def['risk'] ); ?>"
 							<?php checked( $ncup_def['default_on'] ); ?> /></td>
 						<td>
+							<?php if ( ! empty( $ncup_def['row_level'] ) ) : ?>
+								<button type="button" class="ncup-row-toggle" data-cat="<?php echo esc_attr( $ncup_id ); ?>" aria-label="<?php esc_attr_e( 'Show individual rows', 'nota-cleanup' ); ?>">
+									<span class="dashicons dashicons-arrow-right-alt2"></span>
+								</button>
+							<?php endif; ?>
 							<span class="dashicons <?php echo esc_attr( $ncup_def['icon'] ); ?> ncup-cat-icon"></span>
 							<strong><?php echo esc_html( $ncup_def['label'] ); ?></strong>
 							<?php if ( ! empty( $ncup_def['note'] ) ) : ?>
@@ -95,6 +102,14 @@ $ncup_tables = NCUP_Tables::list_tables();
 									<?php esc_html_e( 'revisions per post', 'nota-cleanup' ); ?></label>
 								</p>
 							<?php endif; ?>
+							<?php if ( 'wc_old_logs' === $ncup_id ) : ?>
+								<p class="description">
+									<label><?php esc_html_e( 'Keep logs newer than', 'nota-cleanup' ); ?>
+									<input type="number" id="ncup-wc-log-days" min="1" max="365"
+										value="<?php echo esc_attr( $ncup_settings['wc_log_days'] ); ?>" />
+									<?php esc_html_e( 'days', 'nota-cleanup' ); ?></label>
+								</p>
+							<?php endif; ?>
 						</td>
 						<td class="ncup-count" data-cat="<?php echo esc_attr( $ncup_id ); ?>">
 							<?php echo esc_html( number_format_i18n( $ncup_scan['counts'][ $ncup_id ] ) ); ?>
@@ -102,6 +117,13 @@ $ncup_tables = NCUP_Tables::list_tables();
 						<td><span class="badge ncup-badge-<?php echo esc_attr( $ncup_def['risk'] ); ?>">
 							<?php echo esc_html( $ncup_risk_labels[ $ncup_def['risk'] ] ); ?></span></td>
 					</tr>
+					<?php if ( ! empty( $ncup_def['row_level'] ) ) : ?>
+						<tr class="ncup-row-panel" data-cat="<?php echo esc_attr( $ncup_id ); ?>" style="display:none">
+							<td colspan="4">
+								<div class="ncup-row-panel-inner" data-cat="<?php echo esc_attr( $ncup_id ); ?>"></div>
+							</td>
+						</tr>
+					<?php endif; ?>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
@@ -148,6 +170,42 @@ $ncup_tables = NCUP_Tables::list_tables();
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+		</div>
+	</div>
+
+	<!-- =========================== Unused Options tab =========================== -->
+	<div class="ncup-tab-panel" data-tab="unused-options">
+		<div class="ncup-card">
+			<h2><?php esc_html_e( 'Unused options', 'nota-cleanup' ); ?></h2>
+			<p class="description">
+				<?php esc_html_e( 'Options that no currently installed plugin, theme, or must-use plugin file appears to reference.', 'nota-cleanup' ); ?>
+			</p>
+			<div class="notice notice-warning inline"><p>
+				<?php esc_html_e( 'This is a strong hint, not proof. A plugin that builds its option name dynamically (e.g. by combining a prefix and a variable at runtime) can be missed by this scan — its option would still be in use even though it appears here. Always verify manually (search the plugin\'s own code, or ask on its support forum) before deleting anything below — deletion here is permanent and cannot be undone by re-scanning.', 'nota-cleanup' ); ?>
+			</p></div>
+			<div id="ncup-options-scan-summary"></div>
+			<div class="progress" id="ncup-options-scan-progress-track" style="display:none">
+				<div class="progress-bar" id="ncup-options-scan-progress-bar" style="width:0%"></div>
+			</div>
+			<p id="ncup-options-scan-current" class="description"></p>
+			<div id="ncup-options-delete-controls" style="display:none">
+				<label><input type="checkbox" id="ncup-options-select-all" /> <?php esc_html_e( 'Select all', 'nota-cleanup' ); ?></label>
+				<button type="button" class="button" id="ncup-options-delete-btn" disabled><?php esc_html_e( 'Delete selected', 'nota-cleanup' ); ?></button>
+			</div>
+			<table class="widefat striped" id="ncup-options-scan-table" style="display:none">
+				<thead><tr>
+					<th class="ncup-col-check"></th>
+					<th><?php esc_html_e( 'Option name', 'nota-cleanup' ); ?></th>
+					<th><?php esc_html_e( 'Note', 'nota-cleanup' ); ?></th>
+				</tr></thead>
+				<tbody id="ncup-options-scan-tbody"></tbody>
+			</table>
+			<p>
+				<button type="button" class="button" id="ncup-options-scan-btn"><?php esc_html_e( 'Scan now', 'nota-cleanup' ); ?></button>
+				<button type="button" class="button" id="ncup-options-scan-stop-btn" style="display:none"><?php esc_html_e( 'Stop', 'nota-cleanup' ); ?></button>
+			</p>
+			<p id="ncup-options-scan-footer" class="description"></p>
+			<p id="ncup-options-scan-early-exit" class="description"></p>
 		</div>
 	</div>
 
@@ -259,6 +317,14 @@ $ncup_tables = NCUP_Tables::list_tables();
 						value="<?php echo esc_attr( $ncup_settings['keep_revisions'] ); ?>" />
 					<?php esc_html_e( 'revisions per post', 'nota-cleanup' ); ?>
 				</label></p>
+				<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+				<p><label>
+					<?php esc_html_e( 'Keep WooCommerce logs newer than', 'nota-cleanup' ); ?>
+					<input type="number" id="ncup-settings-wc-log-days" min="1" max="365"
+						value="<?php echo esc_attr( $ncup_settings['wc_log_days'] ); ?>" />
+					<?php esc_html_e( 'days', 'nota-cleanup' ); ?>
+				</label></p>
+				<?php endif; ?>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save settings', 'nota-cleanup' ); ?></button></p>
 			</form>
 		</div>
@@ -270,6 +336,7 @@ $ncup_tables = NCUP_Tables::list_tables();
 			<h2>⚠️ <span id="ncup-modal-count"></span></h2>
 			<p class="ncup-modal-irreversible"><?php esc_html_e( 'This cannot be undone.', 'nota-cleanup' ); ?></p>
 			<p id="ncup-modal-highrisk" class="ncup-modal-highrisk" style="display:none"></p>
+			<div id="ncup-modal-partial-info"></div>
 			<p><?php esc_html_e( 'We recommend taking a backup first.', 'nota-cleanup' ); ?></p>
 			<p class="ncup-modal-actions">
 				<a href="#" class="button button-primary" id="ncup-modal-backup" target="_blank" rel="noopener"></a>
@@ -289,6 +356,20 @@ $ncup_tables = NCUP_Tables::list_tables();
 				<a href="#" class="button button-primary" id="ncup-table-modal-backup" target="_blank" rel="noopener"></a>
 				<button type="button" class="button" id="ncup-table-modal-proceed"></button>
 				<button type="button" class="button-link" id="ncup-table-modal-cancel"></button>
+			</p>
+		</div>
+	</div>
+
+	<!-- Unused Options delete confirmation modal (global, outside tabs) -->
+	<div id="ncup-options-delete-modal" class="ncup-modal-overlay" style="display:none">
+		<div class="ncup-modal-box">
+			<h2>⚠️ <span id="ncup-options-delete-modal-title"></span></h2>
+			<p class="ncup-modal-irreversible"><?php esc_html_e( 'This cannot be undone.', 'nota-cleanup' ); ?></p>
+			<p><?php esc_html_e( 'We recommend taking a backup first.', 'nota-cleanup' ); ?></p>
+			<p class="ncup-modal-actions">
+				<a href="#" class="button button-primary" id="ncup-options-delete-modal-backup" target="_blank" rel="noopener"></a>
+				<button type="button" class="button" id="ncup-options-delete-modal-proceed"></button>
+				<button type="button" class="button-link" id="ncup-options-delete-modal-cancel"></button>
 			</p>
 		</div>
 	</div>

@@ -9,6 +9,7 @@ class NCUP_Settings {
 		return array(
 			'weekly_enabled' => false,
 			'keep_revisions' => 0,
+			'wc_log_days'    => 30,
 		);
 	}
 
@@ -27,6 +28,7 @@ class NCUP_Settings {
 		$settings = array(
 			'weekly_enabled' => ! empty( $settings['weekly_enabled'] ),
 			'keep_revisions' => max( 0, min( 100, (int) $settings['keep_revisions'] ) ),
+			'wc_log_days'    => max( 1, min( 365, (int) $settings['wc_log_days'] ) ),
 		);
 		update_option( self::OPTION, $settings, false );
 		self::sync_cron();
