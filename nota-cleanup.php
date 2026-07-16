@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: Nota Cleanup – Database & Site Optimizer
+ * Plugin Name: Nota Cleanup – Database Cleaner & Optimizer
  * Plugin URI:  https://wp-nota.com/cleanup
  * Description: Timeout-free database cleanup built for shared hosting — clean revisions, transients, orphaned data and spam in safe, resumable batches.
- * Version:     1.1.0
+ * Version:     1.1.1
  * Author:      wp-nota.com
  * Author URI:  https://wp-nota.com
  * License:     GPLv2 or later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'NCUP_VERSION', '1.1.0' );
+define( 'NCUP_VERSION', '1.1.1' );
 define( 'NCUP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'NCUP_URL', plugin_dir_url( __FILE__ ) );
 define( 'NCUP_BASENAME', plugin_basename( __FILE__ ) );

@@ -1,10 +1,10 @@
-=== Nota Cleanup – Database & Site Optimizer ===
+=== Nota Cleanup – Database Cleaner & Optimizer ===
 Contributors: wpnota
-Tags: database, cleanup, optimize, revisions, transients
+Tags: database, cleanup, optimize, performance, woocommerce
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -170,6 +170,10 @@ categories (like transients or revisions) reported by both.
 5. Settings: weekly automatic low-risk cleanup and revision retention.
 
 == Changelog ==
+
+= 1.1.1 =
+* Renamed to "Nota Cleanup – Database Cleaner & Optimizer" and retuned tags
+  for better search visibility. No functional changes.
 
 = 1.1.0 =
 * New: row-by-row review for Trashed posts/pages and Orphaned user meta —
